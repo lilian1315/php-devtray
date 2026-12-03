@@ -1,4 +1,6 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using System.Windows.Media;
@@ -54,7 +56,10 @@ public partial class App : Application
             }
             _smokeTheme = preference;
         }
-        var suffix = _smokeTest || _interactivePreview ? $".Preview.{Environment.ProcessId}" : string.Empty;
+        var profile = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory ?? AppDeployment.DefaultDataDirectory));
+        var suffix = _smokeTest || _interactivePreview
+            ? $".Preview.{Environment.ProcessId}"
+            : "." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profile.ToUpperInvariant())));
         var instanceName = @"Local\PhpDevTray.Instance" + suffix;
         var activationName = @"Local\PhpDevTray.Activate" + suffix;
         _instance = new Mutex(true, instanceName, out var created);
@@ -70,7 +75,7 @@ public partial class App : Application
         try
         {
             _theme = new ThemeManager();
-            _manager = dataDirectory is null ? Bootstrapper.CreateDefault() : Bootstrapper.Create(dataDirectory);
+            _manager = Bootstrapper.Create(profile);
             _tray = new TrayHost();
             _tray.OpenRequested += (_, _) => OpenManager();
             _tray.ToggleRequested += async (_, _) => await ToggleAllAsync();

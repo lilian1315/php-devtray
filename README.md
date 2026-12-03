@@ -44,13 +44,24 @@ To launch the application from a terminal, run:
 
 Unpackaged application data is stored in `%LOCALAPPDATA%\PhpDevTray`. Store builds use `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalState\PhpDevTray`. No runtimes are bundled or started on first launch. Unpackaged PATH integration is off until explicitly enabled; Store builds use Windows' App execution aliases controls instead.
 
-For an isolated development profile:
+### Test from the checkout
+
+From the project root, publish the current build and launch it with the local profile:
+
+```powershell
+powershell -File scripts/build.ps1 -Publish
+.\Start-PhpDevTray.cmd
+```
+
+The launcher reads the version from `Directory.Build.props` and runs the published executable directly from the checkout. It stores downloaded runtimes, settings, logs, and captured mail in `artifacts/local-profile`, which Git ignores. The profile persists across rebuilds. To start fresh, choose **Exit and stop services** from the tray, then delete `artifacts/local-profile`.
+
+To use a different profile:
 
 ```powershell
 .\artifacts\releases\0.8.1\PhpDevTray.exe --data-directory C:\Dev\PhpDevTrayData
 ```
 
-Exit the older tray instance before opening the new executable. Only one ordinary instance runs in a Windows session. Exit the existing instance before changing its data-directory argument.
+Each profile has one tray instance per Windows session. Stop services in the other profile before starting test services that use the same ports.
 
 ## Standalone PHP and Mailpit
 
