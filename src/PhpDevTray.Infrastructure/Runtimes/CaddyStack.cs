@@ -72,11 +72,27 @@ internal sealed partial record CaddyStack(string Executable, FrankenRuntime[] Ru
         }
         foreach (var site in Sites)
         {
-            if (!hosts.Add(RuntimePaths.SafeHostname(site.Hostname))) throw new InvalidDataException($"Duplicate hostname {site.Hostname}.");
+            foreach (var hostname in new[] { site.Hostname }.Concat(site.AdditionalHostnames))
+                if (!hosts.Add(RuntimePaths.SafeHostnamePattern(hostname))) throw new InvalidDataException($"Duplicate hostname {hostname}.");
             if (!caddyfiles.Add(RuntimePaths.SafeHostname(site.CaddyfileKey ?? site.Hostname)))
                 throw new InvalidDataException($"The Caddyfile for {site.Hostname} is already used by another site.");
             _ = QuotePath(site.DocumentRoot);
         }
+    }
+
+    private static string EdgeSite(WebSite site, string directives, bool individualLocalhost)
+    {
+        var hostnames = new[] { site.Hostname }.Concat(site.AdditionalHostnames).Select(RuntimePaths.SafeHostnamePattern);
+        var result = new StringBuilder();
+        foreach (var group in hostnames.GroupBy(hostname => hostname == "*.localhost" || individualLocalhost && hostname.EndsWith(".localhost", StringComparison.Ordinal) && hostname.Count(character => character == '.') == 1))
+        {
+            var addresses = string.Join(", ", group.Select(hostname => "https://" + hostname));
+            // Do not request a *.localhost certificate: Mozilla rejects it. The
+            // scoped policy instead issues a certificate for each incoming SNI.
+            var tls = group.Key ? "tls internal {\n  on_demand\n }" : "tls internal";
+            result.AppendLine($"{addresses} {{\n bind 127.0.0.1\n {tls}\n {directives}\n}}");
+        }
+        return result.ToString();
     }
 
     private static string QuotePath(string path)
@@ -97,8 +113,9 @@ internal sealed partial record CaddyStack(string Executable, FrankenRuntime[] Ru
     {
         var services = new List<ManagedServiceDefinition>();
         var storage = QuotePath(Path.Combine(root, "data", "caddy"));
-        var edge = new StringBuilder($"{{\n admin off\n persist_config off\n auto_https disable_redirects\n storage file_system {storage}\n}}\n");
+        var edge = new StringBuilder($"{{\n admin off\n persist_config off\n storage file_system {storage}\n}}\n");
         var enabled = Sites.Where(s => s.Enabled && (onlyRuntime is null || s.RuntimeId == onlyRuntime)).ToArray();
+        var individualLocalhost = enabled.Any(site => site.AdditionalHostnames.Contains("*.localhost", StringComparer.OrdinalIgnoreCase));
         if (onlyRuntime is null && enabled.Length == 0)
         {
             if (!allowIdleProxy) throw new InvalidOperationException("Add or enable a site before starting Caddy.");
@@ -107,11 +124,10 @@ internal sealed partial record CaddyStack(string Executable, FrankenRuntime[] Ru
         foreach (var site in enabled)
         {
             var host = RuntimePaths.SafeHostname(site.Hostname);
-            edge.AppendLine($"http://{host} {{\n bind 127.0.0.1\n redir https://{host}{{uri}} permanent\n}}");
             var php = settings.PhpInstallations.FirstOrDefault(p => p.Id == site.RuntimeId);
             if (php is not null)
             {
-                edge.AppendLine($"https://{host} {{\n bind 127.0.0.1\n tls internal\n {SiteDirectives(root, site, php)}\n}}");
+                edge.Append(EdgeSite(site, SiteDirectives(root, site, php), individualLocalhost));
             }
             else if (!Runtimes.Any(r => "franken-" + r.Id == site.RuntimeId))
                 throw new InvalidDataException($"Unknown runtime {site.RuntimeId} for {host}.");
@@ -125,8 +141,10 @@ internal sealed partial record CaddyStack(string Executable, FrankenRuntime[] Ru
             foreach (var site in assigned)
             {
                 var host = RuntimePaths.SafeHostname(site.Hostname);
-                backend.AppendLine($"http://{host}:{runtime.Port} {{\n bind 127.0.0.1\n {SiteDirectives(root, site, null)}\n}}");
-                edge.AppendLine($"https://{host} {{\n bind 127.0.0.1\n tls internal\n reverse_proxy 127.0.0.1:{runtime.Port}\n}}");
+                var hostnames = new[] { host }.Concat(site.AdditionalHostnames).Select(RuntimePaths.SafeHostnamePattern).ToArray();
+                var backendAddresses = string.Join(", ", hostnames.Select(hostname => $"http://{hostname}:{runtime.Port}"));
+                backend.AppendLine($"{backendAddresses} {{\n bind 127.0.0.1\n {SiteDirectives(root, site, null)}\n}}");
+                edge.Append(EdgeSite(site, $"reverse_proxy 127.0.0.1:{runtime.Port}", individualLocalhost));
             }
             services.Add(await Prepare("franken-" + runtime.Id, runtime.Label, ServiceKind.FrankenPhp, runtime.Executable, backend, [runtime.Port]));
         }

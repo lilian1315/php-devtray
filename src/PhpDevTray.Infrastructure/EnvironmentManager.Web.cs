@@ -12,7 +12,8 @@ public sealed partial class EnvironmentManager
     {
         var host = RuntimePaths.SafeHostname(site.Hostname.Trim());
         if (!Path.IsPathFullyQualified(site.DocumentRoot)) throw new ArgumentException("Choose an absolute document root.");
-        site = site with { Hostname = host, DocumentRoot = Path.GetFullPath(site.DocumentRoot) };
+        site = site with { Hostname = host, DocumentRoot = Path.GetFullPath(site.DocumentRoot),
+            AdditionalHostnames = site.AdditionalHostnames.Select(domain => RuntimePaths.SafeHostnamePattern(domain.Trim())).ToArray() };
         var stack = _caddy ?? throw new InvalidOperationException("Initialize the environment first.");
         if (!_settings.PhpInstallations.Any(p => p.Id == site.RuntimeId) && !stack.Runtimes.Any(r => "franken-" + r.Id == site.RuntimeId))
             throw new InvalidOperationException("Select an installed runtime.");
@@ -29,7 +30,7 @@ public sealed partial class EnvironmentManager
         await CaddyStack.EnsureSiteFileAsync(_dataDirectory, site, cancellationToken);
         var oldId = existing?.RuntimeId ?? site.RuntimeId;
         var activationChanged = (existing?.Enabled ?? false) != site.Enabled;
-        if (activationChanged || site.Enabled && oldId != site.RuntimeId)
+        if (activationChanged || site.Enabled && (oldId != site.RuntimeId || existing is not null && !existing.AdditionalHostnames.SequenceEqual(site.AdditionalHostnames)))
             await ApplySiteRoutingAsync(proposed, oldId, site, cancellationToken);
         else
             await SaveWebStackAsync(proposed, cancellationToken);
@@ -38,7 +39,7 @@ public sealed partial class EnvironmentManager
             await RefreshSiteRootsAsync(CancellationToken.None);
     }, cancellationToken);
 
-    public Task RenameSiteAsync(string currentHostname, string newHostname, CancellationToken cancellationToken = default) => ExecuteAsync(async () =>
+    public Task ChangeSiteHostnameAsync(string currentHostname, string newHostname, CancellationToken cancellationToken = default) => ExecuteAsync(async () =>
     {
         var stack = _caddy ?? throw new InvalidOperationException("Initialize the environment first.");
         var oldHost = RuntimePaths.SafeHostname(currentHostname.Trim());
@@ -49,7 +50,7 @@ public sealed partial class EnvironmentManager
         if (stack.Sites.Any(item => item.Hostname.Equals(host, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException($"A site already uses {host}. Choose a different hostname.");
         if (!File.Exists(CaddyStack.SiteFile(_dataDirectory, site)))
-            throw new FileNotFoundException($"Restore {site.CaddyfileName} before renaming {oldHost}.");
+            throw new FileNotFoundException($"Restore {site.CaddyfileName} before changing the hostname for {oldHost}.");
 
         var renamed = site with { Hostname = host, CaddyfileKey = site.CaddyfileKey ?? oldHost };
         var proposed = stack with { Sites = stack.Sites.Select(item => item == site ? renamed : item).ToArray() };
@@ -62,7 +63,7 @@ public sealed partial class EnvironmentManager
         var roots = new Dictionary<string, string?>(_siteRoots, StringComparer.OrdinalIgnoreCase);
         if (roots.Remove(oldHost, out var root)) roots[host] = root;
         _siteRoots = roots;
-        Log("Information", $"Renamed site {oldHost} to {host}");
+        Log("Information", $"Changed site hostname from {oldHost} to {host}");
     }, cancellationToken);
 
     private async Task StartWebDefinitionAsync(ManagedServiceDefinition service, CancellationToken token)

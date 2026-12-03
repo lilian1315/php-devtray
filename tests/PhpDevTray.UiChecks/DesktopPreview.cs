@@ -87,7 +87,7 @@ public class DesktopPreview : DispatchProxy
                 }
                 Console.WriteLine("PASS runtime tabs select PHP NTS, FrankenPHP, Caddy and Mailpit through native automation without replacing controls");
                 await preview.CheckExtensionDialogAsync(window, manager, captureDirectory);
-                await preview.CheckRenameDialogAsync(window, captureDirectory);
+                await preview.CheckChangeHostnameDialogAsync(window, captureDirectory);
                 await preview.CheckSiteActivationAsync(window, captureDirectory);
                 await CheckFluentShellAsync(window);
                 await preview.CheckRestartActionsAsync(window);
@@ -180,21 +180,21 @@ public class DesktopPreview : DispatchProxy
         }
     }
 
-    private async Task CheckRenameDialogAsync(ManagerWindow owner, string directory)
+    private async Task CheckChangeHostnameDialogAsync(ManagerWindow owner, string directory)
     {
         await owner.PrepareSmokeSectionAsync("Sites");
         var original = _snapshot.Sites.Single();
-        var rename = typeof(ManagerWindow).GetMethod("RenameSiteAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var rename = typeof(ManagerWindow).GetMethod("ChangeSiteHostnameAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var interaction = owner.Dispatcher.InvokeAsync(() =>
         {
-            var dialog = owner.OwnedWindows.OfType<Window>().Single(window => window.Title == "Rename hostname");
+            var dialog = owner.OwnedWindows.OfType<Window>().Single(window => window.Title == "Change hostname");
             try
             {
                 dialog.UpdateLayout();
                 var input = Find<TextBox>(dialog, control => AutomationProperties.GetName(control) == "New hostname")!;
-                var save = FindButton(dialog, "Rename site")!;
+                var save = FindButton(dialog, "Change hostname")!;
                 Require(input.Text == original.Hostname && input.SelectedText == original.Hostname, "Rename must prefill and select the hostname.");
-                Capture(dialog, Path.Combine(directory, "Rename-hostname.png"));
+                Capture(dialog, Path.Combine(directory, "Change-hostname.png"));
                 input.Text = "invalid hostname";
                 save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 dialog.UpdateLayout();
@@ -409,7 +409,7 @@ public class DesktopPreview : DispatchProxy
                 ? extension with { IsEnabled = enabled, IsManaged = enabled } : extension).ToArray();
             return Task.CompletedTask;
         }
-        if (name == "RenameSiteAsync")
+        if (name == "ChangeSiteHostnameAsync")
         {
             var hostname = (string)args![1]!;
             if (hostname.Contains(' ')) return Task.FromException(new ArgumentException("Enter a valid local hostname."));

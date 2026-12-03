@@ -33,7 +33,7 @@ internal static class ApplicationChecks
             File.Copy(Environment.ProcessPath!, executable);
             await File.WriteAllTextAsync(Path.Combine(root, "php.ini-development"), "; fixture");
             var stack = new CaddyStack(executable,
-                [new("test", executable, 9085, "8.5.13", "1.13.6")]) { Sites = [new("app.localhost", root, "franken-test")] };
+                [new("test", executable, 9085, "8.5.13", "1.13.6")]) { Sites = [new WebSite("app.localhost", root, "franken-test") { AdditionalHostnames = ["alias.localhost", "*.example.localhost", "*.localhost"] }] };
             await PhpDevTray.Infrastructure.Storage.AtomicJsonStore.WriteAsync(Path.Combine(root, "settings.json"), (await catalog.LoadAsync()) with { Web = stack.Configuration });
             await manager.RefreshAsync();
             await manager.StartAllAsync();
@@ -42,6 +42,10 @@ internal static class ApplicationChecks
             var edge = await File.ReadAllTextAsync(Path.Combine(configs, "caddy", "Caddyfile"));
             var backend = await File.ReadAllTextAsync(Path.Combine(configs, "franken-test", "Caddyfile"));
             Check(edge.Contains("tls internal") && !edge.Contains("skip_install_trust"), "Caddy must use local CA trust installation.");
+            Check(edge.Contains("https://alias.localhost") && edge.Contains("https://*.example.localhost") && !edge.Contains("disable_redirects") && !edge.Contains(" redir "), "Caddy must serve all hostnames and generate HTTPS redirects automatically.");
+            Check(edge.Contains("on_demand") && edge.Contains("https://*.localhost"), "The localhost wildcard must enable individual on-demand certificates.");
+            Check(backend.Contains("http://alias.localhost:9085") && backend.Contains("http://*.example.localhost:9085"), "The backend must route all site domains.");
+            Check((await catalog.LoadAsync()).Web.Sites[0].AdditionalHostnames.Length == 3, "Additional hostnames must persist.");
             Check(backend.Contains("auto_https off") && backend.Contains("skip_install_trust"), "Only the HTTP backend must skip trust installation.");
             Console.WriteLine("PASS: Caddy is the default proxy and only FrankenPHP skips trust installation.");
             await manager.SetThemeAsync(ThemePreference.Dark);

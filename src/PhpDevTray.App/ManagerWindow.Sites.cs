@@ -33,6 +33,7 @@ internal sealed partial class ManagerWindow
         {
             var host = site.Hostname;
             var labels = new StackPanel(); labels.Children.Add(T(host, 16, true));
+            if (site.AdditionalHostnames.Length > 0) labels.Children.Add(RuntimeMetadata(string.Join(", ", site.AdditionalHostnames)));
             var root = RuntimeMetadata(""); root.MinHeight = 20; root.TextWrapping = TextWrapping.NoWrap; root.TextTrimming = TextTrimming.CharacterEllipsis; labels.Children.Add(root);
             var status = RuntimeMetadata(""); status.MinHeight = 20; labels.Children.Add(status);
             var controls = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -50,7 +51,8 @@ internal sealed partial class ManagerWindow
             var activation = ActionButton("Disable site", () => ChangeSiteActivationAsync(CurrentSite(host)));
             controls.Children.Add(activation);
             controls.Children.Add(MoreButton(host + " actions", () => [
-                Menu("Rename hostname…", () => RenameSiteAsync(CurrentSite(host)), !Busy),
+                Menu("Change hostname…", () => ChangeSiteHostnameAsync(CurrentSite(host)), !Busy),
+                Menu("Additional hostnames…", () => EditAdditionalHostnamesAsync(CurrentSite(host)), !Busy),
                 Menu("Edit Caddyfile", () => OpenEditorAsync(Path.Combine(_snapshot.DataDirectory, "user", "caddy", "sites", CurrentSite(host).CaddyfileName))),
                 Menu("Open site", () => OpenPathAsync("https://" + host), SiteIsServing(CurrentSite(host))),
                 Menu("Open document root", () => OpenPathAsync(_snapshot.SiteRoots[host]!), _snapshot.SiteRoots.GetValueOrDefault(host) is not null)
@@ -108,18 +110,50 @@ internal sealed partial class ManagerWindow
         }
     }
 
-    private Task RenameSiteAsync(WebSite site)
+    private Task EditAdditionalHostnamesAsync(WebSite site)
+    {
+        var dialog = new FluentDialogWindow { Owner = this, Title = "Additional hostnames", Width = 480, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var form = new StackPanel { Margin = new Thickness(20) };
+        dialog.Content = form;
+        form.Children.Add(T("Additional hostnames", 20, true));
+        form.Children.Add(T("Enter one hostname per line. Wildcards such as *.localhost match one subdomain level. Localhost names use automatic local certificates. Other hostnames need DNS configured separately.", 12, muted: true, margin: new Thickness(0, 8, 0, 12)));
+        var hostnames = new TextBox { Text = string.Join(Environment.NewLine, site.AdditionalHostnames), AcceptsReturn = true, MinHeight = 100, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        AutomationProperties.SetName(hostnames, "Additional hostnames");
+        form.Children.Add(hostnames);
+        var feedback = T("", 12, margin: new Thickness(0, 8, 0, 0));
+        feedback.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+        form.Children.Add(feedback);
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var cancel = DialogUi.ActionButton("Cancel", "SecondaryButtonStyle"); cancel.IsCancel = true; actions.Children.Add(cancel);
+        var save = DialogUi.ActionButton("Save hostnames", "PrimaryButtonStyle"); save.Margin = new Thickness(8, 0, 0, 0); actions.Children.Add(save);
+        form.Children.Add(actions);
+        var saving = false;
+        dialog.Closing += (_, e) => { if (saving && !_shutdown) e.Cancel = true; };
+        save.Click += async (_, _) => {
+            saving = true; save.IsEnabled = cancel.IsEnabled = hostnames.IsEnabled = false;
+            try {
+                var values = hostnames.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                await _manager.SaveSiteAsync(site with { AdditionalHostnames = values }, _lifetime.Token);
+                saving = false; if (dialog.IsVisible) dialog.DialogResult = true;
+            } catch (Exception ex) { saving = false; if (dialog.IsVisible) { feedback.Text = ex.Message; save.IsEnabled = cancel.IsEnabled = hostnames.IsEnabled = true; } }
+        };
+        using var hold = HoldFocus();
+        dialog.ShowDialog();
+        return Task.CompletedTask;
+    }
+
+    private Task ChangeSiteHostnameAsync(WebSite site)
     {
         var dialog = new FluentDialogWindow
         {
-            Owner = this, Title = "Rename hostname", Width = 460, SizeToContent = SizeToContent.Height,
+            Owner = this, Title = "Change hostname", Width = 460, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false
         };
         var form = new StackPanel();
         var surface = new Border { Padding = new Thickness(20), Child = form };
         surface.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
         dialog.Content = surface;
-        form.Children.Add(T($"Rename {site.Hostname}", 20, true));
+        form.Children.Add(T($"Change hostname for {site.Hostname}", 20, true));
         form.Children.Add(T("The site URL changes. Its Caddyfile, document root and PHP runtime are kept.", 12, muted: true, margin: new Thickness(0, 8, 0, 12)));
         if (site.Enabled && _snapshot.Services.Any(service =>
             (service.Id == "caddy" || service.Id == site.RuntimeId && service.Kind == ServiceKind.FrankenPhp) && service.Status == ServiceStatus.Running))
@@ -137,7 +171,7 @@ internal sealed partial class ManagerWindow
         cancel.IsCancel = true;
         cancel.Margin = new Thickness(0, 0, 8, 0);
         actions.Children.Add(cancel);
-        var save = DialogUi.ActionButton("Rename site", "PrimaryButtonStyle");
+        var save = DialogUi.ActionButton("Change hostname", "PrimaryButtonStyle");
         save.IsDefault = true;
         actions.Children.Add(save);
         form.Children.Add(actions);
@@ -154,7 +188,7 @@ internal sealed partial class ManagerWindow
             feedback.Text = "Applying hostname…";
             try
             {
-                await _manager.RenameSiteAsync(site.Hostname, hostname.Text, _lifetime.Token);
+                await _manager.ChangeSiteHostnameAsync(site.Hostname, hostname.Text, _lifetime.Token);
                 saving = false;
                 if (dialog.IsVisible) dialog.DialogResult = true;
             }

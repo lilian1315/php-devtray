@@ -158,7 +158,7 @@ internal sealed partial class ManagerWindow : Wpf.Ui.Controls.FluentWindow
 
     private string StructureSignature() => _section switch
     {
-        "Sites" => string.Join("|", _snapshot.Sites.Select(site => site.Hostname)) + string.Join("|", _snapshot.Services.Select(service => service.Id + (service.Status != ServiceStatus.NotInstalled))),
+        "Sites" => string.Join("|", _snapshot.Sites.Select(site => site.Hostname + ":" + string.Join(",", site.AdditionalHostnames))) + string.Join("|", _snapshot.Services.Select(service => service.Id + (service.Status != ServiceStatus.NotInstalled))),
         "Caddy" => HasRuntime(ServiceKind.Caddy).ToString(),
         "PHP" => string.Join("|", _snapshot.Services.Where(service => service.Kind is ServiceKind.Php or ServiceKind.FrankenPhp).Select(service => service.Id)),
         "Mail Trap" => $"{HasRuntime(ServiceKind.Mailpit)}:{MailIsRunning}",

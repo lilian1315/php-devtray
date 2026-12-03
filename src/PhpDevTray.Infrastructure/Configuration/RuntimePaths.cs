@@ -41,8 +41,15 @@ public static partial class RuntimePaths
     public static string SafeHostname(string value)
     {
         if (!HostnamePattern().IsMatch(value) || value.Length > 253 || value.Split('.').Any(p => p.Length > 63))
-            throw new ArgumentException("Enter a valid local hostname, such as app.test.");
+            throw new ArgumentException("Enter a valid local hostname, such as app.localhost.");
         return value.ToLowerInvariant();
+    }
+
+    public static string SafeHostnamePattern(string value)
+    {
+        if (value.StartsWith("*.", StringComparison.Ordinal))
+            return "*." + SafeHostname(value[2..]);
+        return SafeHostname(value);
     }
 
     public static void VerifyExecutable(string path, bool requireX64 = false)

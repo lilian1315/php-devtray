@@ -26,7 +26,7 @@ public interface IEnvironmentManager : IAsyncDisposable
     Task StopServiceAsync(string id, CancellationToken cancellationToken = default);
     Task RestartServiceAsync(string id, CancellationToken cancellationToken = default);
     Task SaveSiteAsync(WebSite site, CancellationToken cancellationToken = default);
-    Task RenameSiteAsync(string currentHostname, string newHostname, CancellationToken cancellationToken = default);
+    Task ChangeSiteHostnameAsync(string currentHostname, string newHostname, CancellationToken cancellationToken = default);
     Task RegisterWebRuntimeAsync(ServiceKind kind, string executable, CancellationToken cancellationToken = default);
     Task RegisterPhpAsync(string phpExecutable, CancellationToken cancellationToken = default);
     Task ActivatePhpVersionAsync(string channel, string version, CancellationToken cancellationToken = default);

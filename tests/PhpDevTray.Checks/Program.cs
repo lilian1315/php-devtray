@@ -10,6 +10,11 @@ try
         await WebSetupChecks.RunAsync(args[1], args.Length == 4 ? args[2] : null, args.Length == 4 ? args[3] : null);
         return 0;
     }
+    if (args.Length == 2 && args[0] == "--localhost-https")
+    {
+        await LocalhostHttpsChecks.RunAsync(args[1]);
+        return 0;
+    }
     if (args.Contains("--real-caddy", StringComparer.Ordinal))
     {
         await RealCaddyChecks.RunAsync(args);

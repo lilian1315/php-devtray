@@ -188,20 +188,20 @@ internal static class WebSetupChecks
             await WaitForRootAsync(documentRoot);
             const string ntsHostname = "nts.localhost";
             phpStarts = supervisor.Starts[php.Id];
-            await manager.RenameSiteAsync(site.Hostname, ntsHostname);
+            await manager.ChangeSiteHostnameAsync(site.Hostname, ntsHostname);
             await AssertExtensionsAsync("11", ntsHostname);
-            await manager.RenameSiteAsync(ntsHostname, site.Hostname);
+            await manager.ChangeSiteHostnameAsync(ntsHostname, site.Hostname);
             if (supervisor.Starts[php.Id] != phpStarts) throw new InvalidOperationException("Renaming an NTS site restarted PHP.");
             await manager.SaveSiteAsync(site);
             await ValidateOwnershipAsync(true);
             if (await File.ReadAllTextAsync(source) != original) throw new InvalidOperationException("Edited site source changed.");
             const string newHostname = "renamed.localhost";
             supervisor.FailNextProxyStart = true;
-            try { await manager.RenameSiteAsync(site.Hostname, newHostname); throw new InvalidOperationException("Expected hostname activation failure."); }
+            try { await manager.ChangeSiteHostnameAsync(site.Hostname, newHostname); throw new InvalidOperationException("Expected hostname activation failure."); }
             catch (IOException error) when (error.Message == "Test proxy start failure") { }
             await ValidateOwnershipAsync(true);
             if ((await catalog.LoadAsync()).Web.Sites.Single().Hostname != site.Hostname) throw new InvalidOperationException("Failed rename was persisted.");
-            await manager.RenameSiteAsync(site.Hostname, newHostname);
+            await manager.ChangeSiteHostnameAsync(site.Hostname, newHostname);
             var renamed = (await catalog.LoadAsync()).Web.Sites.Single();
             if (renamed.Hostname != newHostname || renamed.RuntimeId != site.RuntimeId || renamed.DocumentRoot != site.DocumentRoot
                 || !renamed.Enabled || CaddyStack.SiteFile(root, renamed) != source || await File.ReadAllTextAsync(source) != original
@@ -222,7 +222,7 @@ internal static class WebSetupChecks
             await manager.SaveSiteAsync(site with { Enabled = false });
             if (manager.Snapshot.Sites.Select(item => CaddyStack.SiteFile(root, item)).Distinct().Count() != 2)
                 throw new InvalidOperationException("Reusing the previous hostname shared its old Caddyfile.");
-            try { await manager.RenameSiteAsync(newHostname, site.Hostname); throw new InvalidOperationException("Expected duplicate hostname rejection."); }
+            try { await manager.ChangeSiteHostnameAsync(newHostname, site.Hostname); throw new InvalidOperationException("Expected duplicate hostname rejection."); }
             catch (InvalidOperationException error) when (error.Message.Contains("already uses", StringComparison.Ordinal)) { }
             Console.WriteLine("PASS: hostname rename preserves custom directives, changes live routing, keeps watching the same file, resists collisions and restores the previous route after a failed restart.");
             Console.WriteLine("PASS: automatic root refresh handles writes, invalid content, atomic replacement, deletion and recreation without manual refresh.");

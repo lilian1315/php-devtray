@@ -96,6 +96,7 @@ public sealed record AppSettings
 public sealed record WebSite(string Hostname, string DocumentRoot, string RuntimeId, bool Enabled = true)
 {
     public string? CaddyfileKey { get; init; }
+    public string[] AdditionalHostnames { get; init; } = [];
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string CaddyfileName => $"site-{(CaddyfileKey ?? Hostname).ToLowerInvariant()}.Caddyfile";
