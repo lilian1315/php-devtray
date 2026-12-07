@@ -24,6 +24,11 @@ internal static class StartupChecks
         try
         {
             window.PrepareSmokeSectionAsync("Settings").GetAwaiter().GetResult();
+            var pathToggle = Descendants<Wpf.Ui.Controls.ToggleSwitch>(window.PageContent).Single(c => System.Windows.Automation.AutomationProperties.GetName(c) == "Enable PHP in the user PATH");
+            Require(pathToggle.IsChecked == false && !pathToggle.IsEnabled,
+                "Terminal integration must be opt-in and unavailable until a default PHP is installed.");
+            Require(!Descendants<Button>(window.PageContent).Any(button => Equals(button.Content, "Manage alias")),
+                "Settings must offer the native launcher toggle instead of Windows alias management.");
             var checkbox = Descendants<Wpf.Ui.Controls.ToggleSwitch>(window.PageContent).Single(c => System.Windows.Automation.AutomationProperties.GetName(c) == "Start PHP DevTray with Windows");
             Require(checkbox.IsChecked == false && checkbox.IsEnabled, "Startup must initially reflect Windows' disabled state.");
             Click(checkbox, true);

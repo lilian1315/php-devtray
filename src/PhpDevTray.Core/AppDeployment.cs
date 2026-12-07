@@ -9,15 +9,13 @@ public static class AppDeployment
     public static string? PackageFamilyName { get; } = ReadPackageFamilyName();
     public static bool IsPackaged => PackageFamilyName is not null;
 
-    // Use one physical path for the manager, execution alias and downloaded processes.
+    // Use one physical path for the manager, native launcher and downloaded processes.
     // Package-owned data is kept across Store updates and removed on uninstall.
     public static string DefaultDataDirectory => PackageFamilyName is { } family
         ? Path.Combine(ReadUnredirectedLocalAppData(), "Packages", family, "LocalState", "PhpDevTray")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhpDevTray");
 
-    public static string CliSelectionPath => IsPackaged
-        ? Path.Combine(DefaultDataDirectory, "bin", "launcher.json")
-        : Path.Combine(AppContext.BaseDirectory, "launcher.json");
+    public static string CliSelectionPath => Path.Combine(AppContext.BaseDirectory, "launcher.json");
 
     private static string ReadUnredirectedLocalAppData()
     {

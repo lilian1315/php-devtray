@@ -194,13 +194,13 @@ public sealed partial class EnvironmentManager : IEnvironmentManager
     {
         if (enabled && _settings.DefaultPhpChannel is null)
             throw new InvalidOperationException("Import PHP and select a default before enabling PATH integration.");
-        var previous = _settings;
         await _catalog.UpdateCliSelectionAsync(_settings, cancellationToken);
+        var previousPath = RuntimeCatalog.CaptureUserPath();
         await _catalog.SetPathIntegrationAsync(enabled, cancellationToken);
         try { await CommitSettingsAsync(_settings with { PathIntegrationEnabled = enabled }, cancellationToken); }
         catch
         {
-            await _catalog.SetPathIntegrationAsync(previous.PathIntegrationEnabled, CancellationToken.None);
+            RuntimeCatalog.RestoreUserPath(previousPath);
             throw;
         }
     }, cancellationToken);

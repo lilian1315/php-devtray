@@ -26,7 +26,7 @@ The front-end Caddy issues and renews local certificates and attempts to install
 
 Microsoft Store is the intended distribution channel. The app is not published yet. GitHub Actions builds a self-contained Windows x64 MSIX; tagged builds use the registered Partner Center identity and produce an upload artifact. Microsoft signs and distributes accepted packages. See [Store setup and submission](docs/RELEASING.md).
 
-Store builds provide Start menu access and a Windows-managed `php.exe` command alias. Package-owned runtimes, settings and captured mail survive app updates, but are removed on uninstall/reset. Back up workspace files first. Developer builds can still run directly from the published folder below.
+Store builds provide Start menu access and opt-in native `php.exe` launcher integration with your user PATH. Package-owned runtimes, settings and captured mail survive app updates, but are removed on uninstall/reset. Turn off terminal integration and back up workspace files first. Developer builds can still run directly from the published folder below.
 
 ## Run
 
@@ -42,7 +42,7 @@ To launch the application from a terminal, run:
 .\artifacts\releases\0.8.1\PhpDevTray.exe
 ```
 
-Unpackaged application data is stored in `%LOCALAPPDATA%\PhpDevTray`. Store builds use `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalState\PhpDevTray`. No runtimes are bundled or started on first launch. Unpackaged PATH integration is off until explicitly enabled; Store builds use Windows' App execution aliases controls instead.
+Unpackaged application data is stored in `%LOCALAPPDATA%\PhpDevTray`. Store builds use `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalState\PhpDevTray`. No runtimes are bundled or started on first launch. In both builds, enable **Settings > Command-line PHP > Make PHP available in terminals** after installing PHP. This puts the workspace's stable `bin` directory first in your user PATH; version switching updates the adjacent `launcher.json`, without adding runtime directories. Restart terminal applications (including IDEs) to pick up changes. Use `where.exe php` to check precedence: machine PATH entries and shell-specific commands can still take priority. Disable integration before uninstall/reset; otherwise remove just this workspace's `bin` entry from your user PATH afterward. MSIX does not track this direct user environment edit for uninstall cleanup.
 
 ### Test from the checkout
 

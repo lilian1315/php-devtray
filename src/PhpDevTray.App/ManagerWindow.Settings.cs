@@ -62,23 +62,17 @@ internal sealed partial class ManagerWindow
         }
         else rows.Children.Add(SettingsRow(SettingHeader("Default version", "Install PHP to choose a command-line version."),
             ActionButton("Install PHP", () => OpenInstallAsync(ServiceKind.Php)), AppIcon.Terminal));
-        if (AppDeployment.IsPackaged)
-            rows.Children.Add(SettingsRow(SettingHeader("PHP command alias", "Windows manages the php command for Store installations."),
-                ActionButton("Manage alias", () => OpenPathAsync("ms-settings:appsfeatures-appexecutionalias"), "SecondaryButtonStyle", AppIcon.ExternalLink, independent: true), AppIcon.Code));
-        else
+        _pathSetting = new Ui.ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 84, IsChecked = _snapshot.PathIntegrationEnabled };
+        AutomationProperties.SetName(_pathSetting, "Enable PHP in the user PATH");
+        _pathSetting.Click += async (_, _) =>
         {
-            _pathSetting = new Ui.ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 84, IsChecked = _snapshot.PathIntegrationEnabled };
-            AutomationProperties.SetName(_pathSetting, "Enable PHP in the user PATH");
-            _pathSetting.Click += async (_, _) =>
+            if (!_updatingInputs)
             {
-                if (!_updatingInputs)
-                {
-                    var enabled = _pathSetting.IsChecked == true;
-                    await RunAsync("Updating terminal integration…", () => _manager.SetPathIntegrationAsync(enabled, _lifetime.Token));
-                }
-            };
-            rows.Children.Add(SettingsRow(SettingHeader("Make PHP available in terminals", "Applies to new terminal sessions."), _pathSetting, AppIcon.Code));
-        }
+                var enabled = _pathSetting.IsChecked == true;
+                await RunAsync("Updating terminal integration…", () => _manager.SetPathIntegrationAsync(enabled, _lifetime.Token));
+            }
+        };
+        rows.Children.Add(SettingsRow(SettingHeader("Make PHP available in terminals", "Puts the launcher first in your user PATH. Restart terminals to apply."), _pathSetting, AppIcon.Code));
         rows.Children.Add(T("Workspace", 20, true, margin: new Thickness(0, 28, 0, 12)));
         rows.Children.Add(SettingsRow(SettingHeader("Workspace files", _snapshot.DataDirectory),
             ActionButton("Open folder", () => OpenPathAsync(_snapshot.DataDirectory), "SecondaryButtonStyle", AppIcon.Folder, independent: true), AppIcon.Folder));

@@ -173,19 +173,46 @@ public sealed partial class RuntimeCatalog
 
     public async Task SetPathIntegrationAsync(bool enabled, CancellationToken cancellationToken = default)
     {
-        if (AppDeployment.IsPackaged)
-            throw new InvalidOperationException("Manage the PHP DevTray php.exe alias in Windows Settings > App execution aliases.");
         cancellationToken.ThrowIfCancellationRequested();
         var directory = Path.Combine(_root, "bin");
         if (enabled && !File.Exists(Path.Combine(directory, "php.exe")))
             throw new InvalidOperationException("The native PHP launcher is not deployed. Publish the CLI into the application's cli folder, then retry.");
-        var previous = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User) ?? "";
-        static string Normalize(string value) => Environment.ExpandEnvironmentVariables(value.Trim().Trim('"')).TrimEnd('\\', '/');
-        var entries = previous.Split(';', StringSplitOptions.RemoveEmptyEntries).Where(p => !string.Equals(Normalize(p), Normalize(directory), StringComparison.OrdinalIgnoreCase)).ToList();
-        if (enabled) entries.Add(directory);
-        Environment.SetEnvironmentVariable("Path", string.Join(';', entries), EnvironmentVariableTarget.User);
+        var previous = CaptureUserPath();
+        var updated = UpdateUserPath(previous.Value ?? "", directory, enabled);
+        if (updated == (previous.Value ?? "")) return;
+        using var key = Registry.CurrentUser.CreateSubKey("Environment", writable: true);
+        key.SetValue("Path", updated, previous.Kind ?? RegistryValueKind.ExpandString);
         BroadcastEnvironmentChange();
         await Task.CompletedTask;
+    }
+
+    // Read the raw value: Environment.GetEnvironmentVariable(User) expands references
+    // such as %USERPROFILE%, which must survive an unrelated PATH edit.
+    internal static UserPathState CaptureUserPath()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey("Environment");
+        var value = key?.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if (value is not null && value is not string)
+            throw new InvalidOperationException("The user PATH must be a string registry value.");
+        return new((string?)value, value is null ? null : key!.GetValueKind("Path"));
+    }
+
+    internal static void RestoreUserPath(UserPathState state)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey("Environment", writable: true);
+        if (state.Value is null) key.DeleteValue("Path", throwOnMissingValue: false);
+        else key.SetValue("Path", state.Value, state.Kind!.Value);
+        BroadcastEnvironmentChange();
+    }
+
+    internal sealed record UserPathState(string? Value, RegistryValueKind? Kind);
+
+    internal static string UpdateUserPath(string previous, string directory, bool enabled)
+    {
+        static string Normalize(string value) => Environment.ExpandEnvironmentVariables(value.Trim().Trim('"')).TrimEnd('\\', '/');
+        var entries = (previous.Length == 0 ? [] : previous.Split(';')).Where(p => !string.Equals(Normalize(p), Normalize(directory), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (enabled) entries.Insert(0, directory);
+        return string.Join(';', entries);
     }
 
     public async Task UpdateCliSelectionAsync(AppSettings settings, CancellationToken cancellationToken = default)

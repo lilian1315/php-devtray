@@ -8,6 +8,22 @@ internal static class ApplicationChecks
 {
     public static async Task RunAsync()
     {
+        var launcher = @"C:\PHP DevTray\bin";
+        const string unrelated = @"%USERPROFILE%\tools;; C:\Other PHP ;";
+        Check(RuntimeCatalog.UpdateUserPath(unrelated, launcher, true) == launcher + ";" + unrelated,
+            "Enabling PATH must put the stable launcher first and preserve unrelated raw entries, references and empty entries.");
+        var duplicates = unrelated + @";""c:\php devtray\bin"";C:\PHP DevTray\bin\";
+        Check(RuntimeCatalog.UpdateUserPath(duplicates, launcher, true) == launcher + ";" + unrelated,
+            "Enabling PATH must relocate and deduplicate equivalent launcher entries.");
+        Check(RuntimeCatalog.UpdateUserPath(launcher + ";" + unrelated, launcher, false) == unrelated,
+            "Disabling PATH must remove only the launcher and keep other entries in their original order.");
+        Check(RuntimeCatalog.UpdateUserPath("", launcher, true) == launcher && RuntimeCatalog.UpdateUserPath(launcher, launcher, false) == "",
+            "An empty PATH must roundtrip without introducing a current-directory entry.");
+        Check(RuntimeCatalog.UpdateUserPath(unrelated, launcher, false) == unrelated,
+            "Disabling absent integration must leave PATH unchanged.");
+        Check(AppDeployment.CliSelectionPath == Path.Combine(AppContext.BaseDirectory, "launcher.json"),
+            "The native launcher must use its adjacent selection, including custom profiles.");
+        Console.WriteLine("PASS: native launcher PATH precedence, deduplication, removal and raw entry preservation.");
         var root = Path.Combine(Path.GetTempPath(), "PhpDevTrayChecks", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try

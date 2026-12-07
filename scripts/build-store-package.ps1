@@ -10,6 +10,9 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $props = ([xml](Get-Content -LiteralPath (Join-Path $projectRoot 'Directory.Build.props') -Raw)).Project.PropertyGroup
 [xml]$manifest = Get-Content -LiteralPath (Join-Path $projectRoot 'packaging/AppxManifest.xml') -Raw
+if ($manifest.SelectNodes('//*[@Category="windows.appExecutionAlias"]').Count) {
+    throw 'PHP uses the opt-in deployed native launcher. The package must not register an execution alias.'
+}
 $version = [string]$props.Version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be numeric major.minor.patch for the Store.' }
 $storeVersion = [string]$props.StorePackageVersion
